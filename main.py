@@ -10,7 +10,9 @@ to the matching .out file in MAKEFUN_OUTPUT_DIR (default /output).
 Pipeline (log10 values throughout): floor detection -> glitch removal ->
 burst filter -> rules A/B (insufficient_data) -> 1-day binning + smoothing ->
 spike check -> changepoint search (step / hinge) -> step onset (sustained
-crossing) / rise onset (kink + cycle rule) -> confirmation -> tail check
+crossing) / rise onset (kink + cycle rule) -> confirmation -> rise-onset
+confirmation fallback (earliest sustained B0+0.10 crossing at/after the
+changepoint, used only when the kink onset fails confirmation) -> tail check
 (rule C). Otherwise no_change.
 """
 import json
@@ -329,6 +331,20 @@ def classify(t, v):
         onset = min(max(onset, t0), t1)
         if confirm(onset):
             return ("sustained_rise", onset)
+        # Fallback (revision, 29 Nov 2026): the kink can land too late for
+        # confirmation when the post-onset active span is short (e.g. a
+        # trailing inactive block), even though the changepoint clearly found
+        # a rise. Try the earliest sustained B0+0.10 crossing at/after the
+        # changepoint instead; it must pass the same confirmation, otherwise
+        # the case stays insufficient_data as before.
+        for j in range(best_k, N):
+            if sm[j] >= B0 + 0.10:
+                nxt = [sm[q] for q in range(j, min(N, j + 3))]
+                if len(nxt) >= 2 and min(nxt) >= B0 + 0.10:
+                    alt = bt[j]
+                    if confirm(alt):
+                        return ("sustained_rise", alt)
+                    break
         return ("insufficient_data", None)
 
     onset = min(max(onset_step, t0), t1)

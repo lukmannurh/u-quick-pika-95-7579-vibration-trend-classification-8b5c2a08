@@ -16,6 +16,9 @@
 ## Build
 
 - Version: **v1** — `main.py` (single file, Python 3.13 stdlib only, deterministic).
+- Version: **v2** (29 Nov 2026, reviser) — `main.py` edited in this session in
+  several edit messages (see "Revision (v2)" below); only change vs v1 is the
+  rise-onset confirmation fallback. No submission made by the reviser.
 - Algorithm (log10 values throughout): floor detection (8 largest log-gaps, first
   passing interleaving/density/ratio tests; gap > 1.2 always splits; upper cluster
   must have ≥ 5 readings) → glitch removal (isolated singles + adjacent pairs
@@ -78,9 +81,48 @@
 - Two dense n=30,000 cases over 90 days (no_change + rise): **0.314 s total**,
   rise onset 39.5 vs true 40. Well inside the cap.
 
+## Revision (v2, 29 Nov 2026, reviser — main.py ditulis ulang/diedit dalam
+beberapa pesan edit sesi ini, bukan sekali tulis)
+
+- **Perubahan (satu-satunya perubahan logika):** fallback konfirmasi onset
+  rise. Bila onset kink gagal `confirm()` (kasus: kink mendarat terlambat
+  sehingga span post-onset aktif < 14 hari, mis. blok nonaktif di ekor seri,
+  padahal changepoint jelas menemukan rise), coba onset alternatif = crossing
+  sustained pertama sm ≥ B0+0.10 pada/setelah changepoint tau; alternatif itu
+  harus lolos `confirm()` yang sama, kalau tidak kasus tetap
+  `insufficient_data` seperti sebelumnya. Docstring pipeline diperbarui.
+- **Varian yang dicoba dan DITOLAK (diuji di salinan scratch, bukan di entri):**
+  - Nudge onset kink −4 hari bila sm di kink masih ≈ B0: main seed 42→44/50
+    sintetis, tapi REGRESI di seed lain (seed 7: rise 4→1/10; seed 12345:
+    5→3/10) — kink sama seringnya terlalu awal daripada terlambat, nudge buta
+    adalah coin flip. Ditolak.
+  - Forward-jump bila sm datar 7 hari setelah kink (cap 20 hari): 42/50, tanpa
+    perbaikan (rise 1 membaik 19.5→36.5 tapi tetap gagal; rise 9 memburuk).
+    Ditolak.
+  - Turunkan ambang changepoint dep 0.08→0.06: 42/50, rise slow malah jadi
+    `step_stable` (label salah). Ditolak.
+  - Varian hinge-tau (proto7) sudah ditolak builder: 45/50 sintetis tapi
+    memecahkan dev-1.
+- **Hasil uji v2:** public dev tests (checker asli) **8/8 PASS**; output dev
+  identik dengan v1 (semua hash sha256 sama dengan yang tercatat di bawah).
+  Suite sintetis seed 20261129: **43/50** (v1: 42/50) — rise 6 yang tadinya
+  `insufficient_data` kini `sustained_rise` dengan onset benar; semua label
+  lain tidak berubah. Robustness seed lain (20261130, 7, 42, 12345): v2
+  identik dengan v1 di keempat seed (40, 41, 40, 40 / 50) — nol regresi.
+- **Determinisme (e2e via main.py, 2 run):** output identik; hash sama dengan
+  v1 (dev-1 `5363f359…`, dev-2/5/8 `95d483b6…`, dev-3 `13dd0092…`,
+  dev-4 `a4ec2749…`, dev-6 `e744d7d4…`, dev-7 `5015efbb…`).
+- **Runtime (cap 1,2 dtk/kasus):** kasus besar n=24.404 / 3.650 hari 0,203 dtk
+  (onset 1799,96 vs benar 1800); dua kasus padat n=30.000 total 0,366 dtk
+  (rise onset 39,5 vs benar 40). Sama seperti v1.
+- **Sisa risiko (tidak berubah):** onset rise lambat/akselerasi (sintetis
+  3/10); rise 0 gagal karena floor detection salah memotong seri (hanya 6
+  bacaan aktif) — perbaikan floor berisiko merusak dev-3/insufficient, jadi
+  tidak disentuh.
+
 ## Verdict
-- **Worth submitting: YES.** 8/8 on the public tests with the real checker,
-  deterministic, fast, all non-rise labels 10/10 on synthetics. Main risk is
-  onset accuracy on slow/accelerating rises (2 of the 10 hidden cases).
+- **Worth submitting: YES (v2).** 8/8 dev, deterministik, cepat, sintetis
+  43/50 (naik dari 42/50) tanpa regresi di seed lain. Perubahan kecil,
+  terukur, dan hanya aktif bila onset kink gagal konfirmasi.
 - Submissions used: **0**. Slots remaining: **3 conservative / 5** (1 reserved
   for the final version).
